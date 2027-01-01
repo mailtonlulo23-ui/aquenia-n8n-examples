@@ -10,6 +10,49 @@ Turn a report into a list of decisions. Try any workflow with the included ficti
 | [Link repair queue](workflows/link-repair.json) | Check source 2 for a 404 and leave source 1 alone. | [URL status](https://apify.com/empirical_ray/aquenia-broken-link-checker/examples/find-broken-https-links-before-publishing-a-website) |
 | [Daily OHLC audit](workflows/candle-audit.json) | Check calendar gaps and minimum history before analysis. | [Candle validator](https://apify.com/empirical_ray/aquenia-daily-ohlc-audit/examples/check-bitstamp-daily-candles-before-a-crypto-backtest) |
 
+## Check a stock import before overwriting quantities
+
+Two rows say that SKU B has different quantities. Which one should you import? Keep both out of the import until you can check the source. An identical copy of SKU A needs a different treatment.
+
+Try this locally, with no account. Import [JSON import review](workflows/json-import.json) in n8n. Open **Example report** in JSON mode, paste the following object and run the workflow manually.
+
+```json
+{"report":{"records":5,"keepRows":[1],"reviewRequired":true}}
+```
+
+The last node returns `REVIEW`. Row 1 is a candidate. Rows 2, 3, 4 and 5 need attention. This workflow reads a report. It does not write to your inventory.
+
+<details>
+<summary>Where did that report come from? See the raw inventory and why each row was flagged.</summary>
+
+```json
+{
+  "records": [
+    {"sku": "A", "qty": 0},
+    {"sku": "A", "qty": 0},
+    {"sku": "B", "qty": 4},
+    {"sku": "B", "qty": 9},
+    {"sku": "C", "qty": "3"}
+  ],
+  "key": "sku",
+  "required": ["qty"],
+  "types": {"qty": "number"}
+}
+```
+
+| Row | What happened | What to check |
+| --- | --- | --- |
+| 1 | Valid quantity of zero | Keep the first copy as a candidate. |
+| 2 | Exact duplicate | Avoid counting A twice. |
+| 3 and 4 | Same SKU, conflicting values | Check both rows against your source. |
+| 5 | Text in a numeric field | Check the export type before converting. |
+
+The report above shows the three fields this workflow needs. Use the original row order. An issue sample can omit the first row in a conflict, so compare every position with `keepRows`.
+
+</details>
+
+To check your own batch, the optional [AQUENIA duplicate audit on Apify](https://apify.com/empirical_ray/aquenia-dataset-dedup-audit) accepts up to 5,000 JSON records. The hosted service can cost money and AQUENIA may earn revenue. Check the current price and send only authorized fields. Put the raw input in the Actor, then copy its single dataset item into the workflow as the value of `report`. The local example above needs no paid run.
+
 ## Try one in n8n
 
 1. Open a workflow file above and download the raw JSON. You can also download the repository ZIP from the Code menu and extract it.
