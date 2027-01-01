@@ -10,6 +10,41 @@ Turn a report into a list of decisions. Try any workflow with the included ficti
 | [Link repair queue](workflows/link-repair.json) | Check source 2 for a 404 and leave source 1 alone. | [URL status](https://apify.com/empirical_ray/aquenia-broken-link-checker/examples/find-broken-https-links-before-publishing-a-website) |
 | [Daily OHLC audit](workflows/candle-audit.json) | Check calendar gaps and minimum history before analysis. | [Candle validator](https://apify.com/empirical_ray/aquenia-daily-ohlc-audit/examples/check-bitstamp-daily-candles-before-a-crypto-backtest) |
 
+## Try two shop checks on sample data
+
+Can you explain an $8 difference in a vendor payout? Can you tell a missing stock record from a sellout? Try these short examples before buying any tools. The numbers are fictional.
+
+### Check a booth statement
+
+Paste this into a new n8n Code node in **Run Once for All Items** mode after a Manual Trigger. Amounts are in US cents. The sample uses a single commission rate applied to total sales after refunds, rounded once.
+
+```js
+const payout = net => net - Math.round(net * 12 / 100) - 4000 - 500;
+const yourSales = 27500, storeSales = 27000, refunds = 2500, received = 16700;
+const expected = payout(yourSales - refunds);
+const statement = payout(storeSales - refunds);
+return [{ json: {
+  expected, received,
+  difference: expected - received,
+  explainedBySales: expected - statement,
+  stillToCheck: statement - received
+} }];
+```
+
+You expected $175 and received $167. A $5 difference in recorded sales explains $4.40 after commission. Check the remaining $3.60 against the statement dates and deductions. A gap alone does not establish an error.
+
+### Check a stock export
+
+| SKU | Earlier stock | Latest stock | What to check |
+| --- | ---: | ---: | --- |
+| CUP-03 | 4 | 0 | Reported out of stock. Check the last movement. |
+| BAG-11 | 5 | No row | Check the scope of the export before changing stock. |
+| CLAY-12 | 0 | 5 | Confirm the restock. |
+
+The free [inventory workflow](workflows/inventory.json) prioritizes exceptions in a comparison report. Use it when you already have a compatible report. To generate one from JSON, see the [Apify catalog example](https://apify.com/empirical_ray/aquenia-catalog-price-stock/examples/track-sku-price-drops-and-restocks-between-inventory-exports). Hosted runs can incur a fee.
+
+**Optional offline tools from AQUENIA.** We sell [Booth Check, $12](<https://aquenia.gumroad.com/l/aquenia-booth-check?utm_source=github&utm_medium=referral&utm_campaign=shop_examples>) for comparing sales, refunds and payments and [Stock Check, $19](<https://aquenia.gumroad.com/l/aquenia-stock-check?utm_source=github&utm_medium=referral&utm_campaign=shop_examples>) for comparing two inventory CSVs by SKU. Both include practice files. The examples in this repository are free and work independently of either purchase.
+
 ## Check a stock import before overwriting quantities
 
 Two rows say that SKU B has different quantities. Which one should you import? Keep both out of the import until you can check the source. An identical copy of SKU A needs a different treatment.
