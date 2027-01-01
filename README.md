@@ -14,6 +14,8 @@ Turn a report into a list of decisions. Try any workflow with the included ficti
 
 Can you explain an $8 difference in a vendor payout? Can you tell a missing stock record from a sellout? Try these short examples before buying any tools. The numbers are fictional.
 
+[Try the free booth calculator and inventory example in your browser](https://aquenia-shop-tools.brightninja8.chatgpt.site/). No customer files or account required.
+
 ### Check a booth statement
 
 Paste this into a new n8n Code node in **Run Once for All Items** mode after a Manual Trigger. Amounts are in US cents. The sample uses a single commission rate applied to total sales after refunds, rounded once.
