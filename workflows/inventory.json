@@ -1,0 +1,130 @@
+{
+  "name": "Prioritize restocks and price changes from SKU snapshots",
+  "active": false,
+  "nodes": [
+    {
+      "id": "07d4d20c-c712-47b2-a81e-71b8c9a36ba3",
+      "name": "Start with a report",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "75784c0a-5b94-4d17-ab81-1b73f7db292b",
+      "name": "Example report",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        80
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"report\": {\n    \"reportId\": \"51a9051797e51ba8c4fccbe424316ba3c29728d8903e053e9b2c821ef7251fee\",\n    \"currency\": \"EUR\",\n    \"previousAt\": \"2026-01-01T12:00:00+00:00\",\n    \"currentAt\": \"2026-01-02T12:00:00+00:00\",\n    \"matched\": 2,\n    \"added\": [],\n    \"missing\": [],\n    \"counts\": {\n      \"priceUp\": 0,\n      \"priceDown\": 1,\n      \"soldOut\": 1,\n      \"restocked\": 1,\n      \"quantityOnly\": 0,\n      \"belowThreshold\": 0\n    },\n    \"changes\": [\n      {\n        \"sku\": \"A1\",\n        \"events\": [\n          \"priceDown\",\n          \"soldOut\"\n        ],\n        \"oldPrice\": 20,\n        \"newPrice\": 17,\n        \"oldStock\": 4,\n        \"newStock\": 0,\n        \"priceChangePct\": -15\n      },\n      {\n        \"sku\": \"B1\",\n        \"events\": [\n          \"restocked\"\n        ],\n        \"oldPrice\": 30,\n        \"newPrice\": 30,\n        \"oldStock\": 0,\n        \"newStock\": 5,\n        \"priceChangePct\": 0\n      }\n    ],\n    \"warnings\": [],\n    \"changedItems\": 2,\n    \"reviewRequired\": false\n  }\n}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d6914660-273c-4a33-a8bd-5337de9c1483",
+      "name": "Check snapshot coverage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function prepare(r,batch,check){\n  check(typeof r.reviewRequired==='boolean'&&Array.isArray(r.changes)&&Array.isArray(r.missing)&&Array.isArray(r.added));\n  check(r.changes.every(c=>c&&typeof c.sku==='string'&&Array.isArray(c.events)&&c.events.length&&c.events.every(e=>['soldOut','restocked','priceDown','priceUp','quantityOnly'].includes(e))));\n  check(new Set(r.changes.map(c=>c.sku)).size===r.changes.length);\n  return {batch,hold:r.reviewRequired||r.missing.length>0,changes:r.changes,missing:r.missing,added:r.added};\n}\nfunction validate(){\n  const reports=$input.all().flatMap(({json:x})=>{\n    const report=Object.hasOwn(x,'report')?x.report:x;\n    return Array.isArray(report)?report:[report];\n  });\n  const count=n=>Number.isSafeInteger(n)&&n>=0;\n  const check=ok=>{if(!ok) throw Error('Unexpected report. Check the dataset and required fields.')};\n  check(reports.length);\n  return reports.map((r,i)=>{\n    check(r && typeof r==='object' && !Array.isArray(r));\n    const batch=i+1;\n    return {json:prepare(r,batch,check,count)};\n  });\n}\nreturn validate();"
+      }
+    },
+    {
+      "id": "7d476d20-3d76-4a67-a6fb-c17ada7f3de8",
+      "name": "Rank inventory actions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function run(){\n  return $input.all().map(({json:r})=>{\n    const queue=r.changes.map(c=>{\n      const action=c.events.includes('soldOut')?'CHECK_STOCK':c.events.includes('restocked')?'CHECK_RELISTING':c.events.some(x=>x.startsWith('price'))?'CHECK_PRICE':'CHECK_QUANTITY';\n      return {sku:c.sku,action,events:c.events,changePct:c.priceChangePct??null};\n    });\n    const rank=['CHECK_STOCK','CHECK_RELISTING','CHECK_PRICE','CHECK_QUANTITY'];\n    queue.sort((a,b)=>rank.indexOf(a.action)-rank.indexOf(b.action)||a.sku.localeCompare(b.sku));\n    return {json:{batch:r.batch,decision:r.hold?'CHECK_COVERAGE':queue.length||r.added.length?'REVIEW':'UNCHANGED',missing:r.missing,newSkus:r.added,queue}};\n  });\n}\nreturn run();"
+      }
+    },
+    {
+      "id": "46bd692a-ca01-47de-a729-3d4f97d3970b",
+      "name": "How to use this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -70,
+        -360
+      ],
+      "parameters": {
+        "width": 505,
+        "height": 390,
+        "color": 5,
+        "content": "## Prioritize restocks and price changes from SKU snapshots\n\n1. Run manually with the fictional data. No credentials or external requests.\n2. In **Example report**, replace the value of **report** with a JSON object or array of reports. Keep the outer object.\n3. Run again and open **Rank inventory actions**.\n\nUse the fields in the sample. [Matching Apify report](https://apify.com/empirical_ray/aquenia-catalog-price-stock/examples/track-sku-price-drops-and-restocks-between-inventory-exports) from AQUENIA is optional. Hosted runs can cost money."
+      }
+    },
+    {
+      "id": "65e8280d-6f87-490d-a5ba-3eb72cab4b41",
+      "name": "Review the result",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        470,
+        -360
+      ],
+      "parameters": {
+        "width": 515,
+        "height": 385,
+        "color": 4,
+        "content": "## Read the result\nA1 needs a stock check and has a 15% price drop. B1 is back in stock.\n\nIf coverage is incomplete, check missing SKUs before making inventory changes. A missing SKU does not prove a sellout.\n\nIf a field is invalid, check the source report and rerun. No external changes are made. Each execution starts fresh."
+      }
+    }
+  ],
+  "connections": {
+    "Start with a report": {
+      "main": [
+        [
+          {
+            "node": "Example report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Example report": {
+      "main": [
+        [
+          {
+            "node": "Check snapshot coverage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check snapshot coverage": {
+      "main": [
+        [
+          {
+            "node": "Rank inventory actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

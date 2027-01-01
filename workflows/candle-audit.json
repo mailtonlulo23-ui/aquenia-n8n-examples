@@ -1,0 +1,130 @@
+{
+  "name": "Decide whether daily OHLC data is ready for backtesting",
+  "active": false,
+  "nodes": [
+    {
+      "id": "a833b09d-e472-42a8-a098-76bd05589497",
+      "name": "Start with a report",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "db511a2a-c703-4b04-a655-c84faea1eddd",
+      "name": "Example report",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        80
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"report\": {\n    \"records\": 3,\n    \"uniqueValidDates\": 3,\n    \"issues\": {\n      \"invalid\": 0,\n      \"duplicate\": 0,\n      \"reversed\": 0,\n      \"missingDays\": 0\n    },\n    \"examples\": [],\n    \"clean\": true,\n    \"first\": \"2026-01-01\",\n    \"last\": \"2026-01-03\",\n    \"changePct\": 20,\n    \"maxDrawdownPct\": 20,\n    \"dailyLogStdPct\": 44.44934\n  }\n}",
+        "options": {}
+      }
+    },
+    {
+      "id": "1f3c74a3-1ccf-4708-a9a7-22f01c9d3e4f",
+      "name": "Check candle diagnostics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function prepare(r,batch,check,count){\n  check(count(r.records)&&r.records>0&&typeof r.clean==='boolean'&&r.issues&&['invalid','duplicate','reversed','missingDays'].every(k=>count(r.issues[k])));\n  const issues=Object.entries(r.issues).filter(([k,v])=>v>0).map(([k,v])=>({kind:k,count:v}));\n  return {batch,issues,records:r.records,valid:r.clean&&!issues.length&&r.uniqueValidDates===r.records,drawdown:r.maxDrawdownPct,change:r.changePct};\n}\nfunction validate(){\n  const reports=$input.all().flatMap(({json:x})=>{\n    const report=Object.hasOwn(x,'report')?x.report:x;\n    return Array.isArray(report)?report:[report];\n  });\n  const count=n=>Number.isSafeInteger(n)&&n>=0;\n  const check=ok=>{if(!ok) throw Error('Unexpected report. Check the dataset and required fields.')};\n  check(reports.length);\n  return reports.map((r,i)=>{\n    check(r && typeof r==='object' && !Array.isArray(r));\n    const batch=i+1;\n    return {json:prepare(r,batch,check,count)};\n  });\n}\nreturn validate();"
+      }
+    },
+    {
+      "id": "2b4da9d6-0e93-47e4-af5c-c975cb585d78",
+      "name": "Decide data readiness",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function run(){\n  const minimumDays=3;\n  return $input.all().map(({json:r})=>{\n    const reason=!r.valid?'DATA_ERRORS':r.records<minimumDays?'TOO_SHORT':!Number.isFinite(r.drawdown)||r.drawdown<0||r.drawdown>100||!Number.isFinite(r.change)?'MISSING_METRICS':null;\n    const result={batch:r.batch,decision:reason?'HOLD':'READY',reason,days:r.records,issues:r.issues};\n    if(!reason) Object.assign(result,{closeChangePct:r.change,maxDrawdownPct:r.drawdown});\n    return {json:result};\n  });\n}\nreturn run();"
+      }
+    },
+    {
+      "id": "3362fcaa-10c6-40f8-a494-7195ec58fea4",
+      "name": "How to use this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -70,
+        -360
+      ],
+      "parameters": {
+        "width": 505,
+        "height": 390,
+        "color": 5,
+        "content": "## Decide whether daily OHLC data is ready for backtesting\n\n1. Run manually with the fictional data. No credentials or external requests.\n2. In **Example report**, replace the value of **report** with a JSON object or array of reports. Keep the outer object.\n3. Run again and open **Decide data readiness**.\n\nUse the fields in the sample. [Matching Apify report](https://apify.com/empirical_ray/aquenia-daily-ohlc-audit/examples/check-bitstamp-daily-candles-before-a-crypto-backtest) from AQUENIA is optional. Hosted runs can cost money."
+      }
+    },
+    {
+      "id": "59f10349-1c8a-4fa5-a808-5911fce232c3",
+      "name": "Review the result",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        470,
+        -360
+      ],
+      "parameters": {
+        "width": 515,
+        "height": 385,
+        "color": 4,
+        "content": "## Read the result\nThree clean candles pass the default three-day minimum. The sample has a 20% drawdown.\n\nAdjust minimumDays in the last node to suit the analysis. Calendar gaps are expected for markets that close. The report cannot establish price authenticity.\n\nIf a field is invalid, check the source report and rerun. No external changes are made. Each execution starts fresh."
+      }
+    }
+  ],
+  "connections": {
+    "Start with a report": {
+      "main": [
+        [
+          {
+            "node": "Example report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Example report": {
+      "main": [
+        [
+          {
+            "node": "Check candle diagnostics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check candle diagnostics": {
+      "main": [
+        [
+          {
+            "node": "Decide data readiness",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
